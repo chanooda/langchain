@@ -69,7 +69,7 @@ def transcript_audio(audio_url, destination):
         file.write(script_text)
 
 
-@st.cache_data()
+@st.cache_data(show_spinner=False)
 def summarize(transcript_path):
     splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
         chunk_size=800, chunk_overlap=50
@@ -81,13 +81,16 @@ def summarize(transcript_path):
     summary = first_summary_chain.invoke({"text": docs[0].page_content})
 
     final_summary_chain = refine_prompt | llm | StrOutputParser()
-    for doc in docs[1:]:
-        summary = final_summary_chain.invoke(
-            {
-                "existing_summary": summary,
-                "context": doc.page_content,
-            }
-        )
+    with st.status("요약중...") as status:
+        for i, doc in enumerate(docs[1:]):
+            status.update(label=f"요약중 {i+1}/{len(docs)-1}")
+            summary = final_summary_chain.invoke(
+                {
+                    "existing_summary": summary,
+                    "context": doc.page_content,
+                }
+            )
+        status.update(label="요약 완료", state="complete", expanded=False)
     return summary
 
 
@@ -140,8 +143,7 @@ if video:
         start = st.button("요약하기")
 
         if start:
-            with st.spinner("요약중"):
-                summary = summarize(transcript_path)
+            summary = summarize(transcript_path)
             st.write(summary)
 
     with qna_tab:
